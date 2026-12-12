@@ -11,6 +11,17 @@ function parseValues(input: string): Record<string, number> {
   return Object.fromEntries(input.split(",").map((part: string) => part.trim().split("=")).filter(([key, value]) => key && value !== undefined).map(([key, value]) => [key.trim(), Number(value)]));
 }
 
+function formatInstruction(instruction: Instruction): string {
+  if (instruction.opcode === "ADD" || instruction.opcode === "SUB") return `${instruction.opcode} ${instruction.rd}, ${instruction.rs1}, ${instruction.rs2}`;
+  if (instruction.opcode === "ADDI") return `${instruction.opcode} ${instruction.rd}, ${instruction.rs1}, ${instruction.immediate}`;
+  return `${instruction.opcode} ${instruction.rd ?? instruction.rs2}, ${instruction.immediate}(${instruction.rs1})`;
+}
+
+function StateValues({ title, values, numericKeys = false }: { title: string; values: Record<string, number>; numericKeys?: boolean }) {
+  const entries = Object.entries(values).sort(([first], [second]) => numericKeys ? Number(first) - Number(second) : first.localeCompare(second));
+  return <div className="state-section"><h4>{title}</h4>{entries.length > 0 ? <div className="state-grid">{entries.map(([key, value]) => <div className="state-value" key={key}><span>{key}</span><strong>{value}</strong></div>)}</div> : <p className="empty-state">No values provided.</p>}</div>;
+}
+
 export default function App() {
   const [opcode, setOpcode] = useState<Opcode>("ADD");
   const [rd, setRd] = useState("x3");
@@ -56,7 +67,7 @@ export default function App() {
 
   const stageDescription: Record<string, string> = {
     IF: "The processor fetches the instruction at the current program counter (PC = 0).",
-    ID: "The instruction is decoded and the required source registers are read.",
+    ID: state.instruction ? `The ${state.instruction.opcode} instruction is decoded. Reading ${[state.instruction.rs1, state.instruction.rs2].filter(Boolean).map((register) => `${register} = ${state.registers[register as string] ?? "—"}`).join(" and ")}.` : "The instruction is decoded and the required source registers are read.",
     EX: state.instruction?.opcode === "LW" || state.instruction?.opcode === "SW" ? `The ALU calculates the effective address: ${state.aluResult ?? "—"}.` : `The ALU calculates the result: ${state.aluResult ?? "—"}.`,
     MEM: state.instruction?.opcode === "LW" ? `Memory is read and returns ${state.memoryResult ?? "—"}.` : state.instruction?.opcode === "SW" ? "The value is stored in data memory." : "This instruction does not access data memory.",
     WB: state.instruction?.opcode === "SW" ? "Store instructions do not write a result back to the register file." : `The result ${state.writeBackValue ?? "—"} is written to ${state.instruction?.rd ?? "the register file"}.`,
@@ -85,7 +96,7 @@ export default function App() {
         <div className="speech-bubble"><strong>Input your instruction above!</strong><span>Then scroll down to see the walkthrough.</span></div>
         <div className="guide-arrow" aria-hidden="true">↓</div>
       </div>
-      <section className="panel walkthrough-panel"><h2>2. Advance through the pipeline</h2><div className="pipeline" aria-label="Processor pipeline stages">{STAGES.map((stage) => <div key={stage} className={`stage ${state.currentStage === stage ? "active" : ""} ${state.completedStages.includes(stage) ? "complete" : ""}`}><strong>{stage}</strong><span>{state.currentStage === stage ? "Current" : state.completedStages.includes(stage) ? "Complete" : "Upcoming"}</span></div>)}</div><div className="stage-card"><p className="stage-label">{state.currentStage ? `Stage ${STAGES.indexOf(state.currentStage) + 1} of 5` : "Ready to begin"}</p><h3>{state.currentStage ? ({ IF: "Instruction Fetch", ID: "Instruction Decode", EX: "Execute", MEM: "Memory Access", WB: "Write Back" }[state.currentStage]) : "Enter an instruction to begin"}</h3><p>{state.currentStage ? stageDescription[state.currentStage] : "Choose an instruction and provide its values in the input panel."}</p>{state.instruction && <div className="details"><code>{state.instruction.opcode} {state.instruction.rd ?? ""} {state.instruction.rs1 ?? ""} {state.instruction.rs2 ?? ""}</code><p>Registers: {JSON.stringify(state.registers)}</p><p>Memory: {JSON.stringify(state.memory)}</p></div>}</div><button className="next-button" onClick={() => setState(advanceStage(state))} disabled={!state.currentStage || state.currentStage === "WB"}>Next stage</button>{state.currentStage === "WB" && <p className="success">Walkthrough complete. The final processor state is shown above.</p>}</section>
+      <section className="panel walkthrough-panel"><h2>2. Advance through the pipeline</h2><div className="pipeline" aria-label="Processor pipeline stages">{STAGES.map((stage) => <div key={stage} className={`stage ${state.currentStage === stage ? "active" : ""} ${state.completedStages.includes(stage) ? "complete" : ""}`}><strong>{stage}</strong><span>{state.currentStage === stage ? "Current" : state.completedStages.includes(stage) ? "Complete" : "Upcoming"}</span></div>)}</div><div className="stage-card"><p className="stage-label">{state.currentStage ? `Stage ${STAGES.indexOf(state.currentStage) + 1} of 5` : "Ready to begin"}</p><h3>{state.currentStage ? ({ IF: "Instruction Fetch", ID: "Instruction Decode", EX: "Execute", MEM: "Memory Access", WB: "Write Back" }[state.currentStage]) : "Enter an instruction to begin"}</h3><p>{state.currentStage ? stageDescription[state.currentStage] : "Choose an instruction and provide its values in the input panel."}</p>{state.instruction && <div className="details"><code>{formatInstruction(state.instruction)}</code><div className="state-panels"><StateValues title="Register values" values={state.registers} /><StateValues title="Memory values" values={state.memory} numericKeys /></div></div>}</div><button className="next-button" onClick={() => setState(advanceStage(state))} disabled={!state.currentStage || state.currentStage === "WB"}>Next stage</button>{state.currentStage === "WB" && <p className="success">Walkthrough complete. The final processor state is shown above.</p>}</section>
     </section>
   </main>;
 }
